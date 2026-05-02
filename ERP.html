@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ERP Complet - Boutique</title>
+    <style>
+        /* --- CSS VARIABLES & RESET --- */
+        :root {
+            --primary: #4f46e5; /* Indigo */
+            --secondary: #1e293b; /* Slate Dark */
+            --bg-light: #f3f4f6;
+            --white: #ffffff;
+            --danger: #ef4444;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --text-main: #1f2937;
+            --sidebar-width: 260px;
+            --header-height: 60px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; outline: none; font-family: 'Inter', 'Segoe UI', sans-serif; }
+        body { background: var(--bg-light); color: var(--text-main); height: 100vh; display: flex; overflow: hidden; }
+
+        /* --- LOGIN MODAL --- */
+        #login-overlay {
+            position: fixed; top:0; left:0; width:100%; height:100%; background: var(--secondary);
+            z-index: 9999; display: flex; justify-content: center; align-items: center;
+        }
+        .login-box { background: var(--white); padding: 40px; border-radius: 10px; width: 350px; text-align: center; }
+        .login-box h2 { margin-bottom: 20px; color: var(--primary); }
+        .login-box input, .login-box select { width: 100%; margin-bottom: 15px; padding: 12px; border: 1px solid #ccc; border-radius: 5px; }
+
+        /* --- LAYOUT --- */
+        header {
+            position: fixed; top: 0; left: 0; width: 100%; height: var(--header-height);
+            background: var(--white); border-bottom: 1px solid #e5e7eb;
+            display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 100;
+        }
+        .menu-toggle { display: none; background: none; border: none; font-size: 1.5rem; cursor: pointer; }
+        .user-info { font-size: 0.9rem; font-weight: bold; color: var(--primary); }
+
+        .sidebar {
+            width: var(--sidebar-width); background: var(--secondary); color: #94a3b8;
+            position: fixed; top: var(--header-height); bottom: 0; left: 0;
+            display: flex; flex-direction: column; padding-top: 20px; transition: 0.3s; z-index: 90;
+        }
+        .nav-item {
+            padding: 12px 20px; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: 0.2s;
+        }
+        .nav-item:hover, .nav-item.active { background: #334155; color: var(--white); border-right: 4px solid var(--primary); }
+        
+        main {
+            margin-left: var(--sidebar-width); margin-top: var(--header-height);
+            flex: 1; padding: 20px; overflow-y: auto; height: calc(100vh - var(--header-height)); width: 100%;
+        }
+
+        /* --- COMPONENTS --- */
+        section { display: none; animation: fadeIn 0.3s; }
+        section.active { display: block; }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+        .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .card { background: var(--white); padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .card h3 { font-size: 0.85rem; color: #6b7280; text-transform: uppercase; margin-bottom: 5px; }
+        .card .val { font-size: 1.5rem; font-weight: 700; color: var(--secondary); }
+
+        .btn { padding: 10px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        
+        input, select, textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 6px; }
+        table { width: 100%; border-collapse: collapse; background: var(--white); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #f3f4f6; }
+        th { background: #f9fafb; font-weight: 600; color: #374151; font-size: 0.9rem; }
+
+        /* --- RESPONSIVE --- */
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            main { margin-left: 0; }
+            .menu-toggle { display: block; }
+            .overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:80; }
+            .overlay.active { display: block; }
+        }
+
+        /* --- POS SPECIFIC --- */
+        .pos-layout { display: flex; gap: 20px; height: calc(100vh - 120px); }
+        .pos-products { flex: 2; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; align-content: start; }
+        .prod-card { background: white; padding: 10px; border-radius: 6px; text-align: center; cursor: pointer; border: 1px solid transparent; transition: 0.2s; }
+        .prod-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+        .prod-card.disabled { opacity: 0.5; pointer-events: none; background: #e5e7eb; }
+        .pos-cart { flex: 1; background: white; padding: 15px; display: flex; flex-direction: column; border-radius: 8px; }
+
+        /* --- ANALYTICS BARS --- */
+        .bar-chart { display: flex; align-items: flex-end; gap: 5px; height: 150px; padding-top: 20px; }
+        .bar { background: var(--primary); flex: 1; border-radius: 4px 4px 0 0; position: relative; transition: height 0.5s; min-width: 20px;}
+        .bar:hover { opacity: 0.8; }
+        .bar span { position: absolute; bottom: -20px; left: 0; width: 100%; text-align: center; font-size: 10px; overflow: hidden; }
+
+    </style>
+</head>
+<body>
+
+    <!-- 1. LOGIN OVERLAY -->
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2>🔐 ERP Login</h2>
+            <select id="login-role">
+                <option value="admin">Administrateur</option>
+                <option value="seller">Vendeur</option>
+                <option value="stock">Gestionnaire Stock</option>
+            </select>
+            <input type="text" id="login-user" placeholder="Nom d'utilisateur" value="Admin">
+            <input type="password" id="login-pass" placeholder="Mot de passe (demo: admin)" value="admin">
+            <button class="btn btn-primary" onclick="login()">Se Connecter</button>
+            <p style="margin-top:10px; font-size:0.8rem; color:#666">Pour la démo, mdp = admin</p>
+        </div>
+    </div>
+
+    <!-- 2. HEADER -->
+    <header>
+        <div style="display:flex; align-items:center; gap:15px;">
+            <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+            <div style="font-weight:bold; font-size:1.2rem; color:var(--primary);">🚀 MegaStore ERP</div>
+        </div>
+        <div class="user-info">
+            <span id="display-username">Invité</span> (<span id="display-role">...</span>)
+            <button onclick="logout()" style="background:none; border:none; cursor:pointer; margin-left:10px;">🚪</button>
+        </div>
+    </header>
+
+    <div class="overlay" onclick="toggleMenu()"></div>
+
+    <!-- 3. SIDEBAR (Dynamique selon Rôle) -->
+    <nav class="sidebar" id="sidebar">
+        <!-- Dashboard: Tout le monde -->
+        <div class="nav-item active" onclick="nav('dashboard')" data-role="all">📊 Tableau de Bord</div>
+        
+        <!-- POS & CRM: Vendeurs + Admin -->
+        <div class="nav-item" onclick="nav('pos')" data-role="seller,admin">💰 Caisse (POS)</div>
+        <div class="nav-item" onclick="nav('customers')" data-role="seller,admin">👥 Clients (CRM)</div>
+        
+        <!-- Stock & Fournisseurs: Stock + Admin -->
+        <div class="nav-item" onclick="nav('products')" data-role="stock,admin">📦 Produits</div>
+        <div class="nav-item" onclick="nav('suppliers')" data-role="stock,admin">🚚 Fournisseurs</div>
+        
+        <!-- Admin Only -->
+        <div class="nav-item" onclick="nav('expenses')" data-role="admin">💸 Dépenses</div>
+        <div class="nav-item" onclick="nav('analytics')" data-role="admin">📈 Rapports BI</div>
+        <div class="nav-item" onclick="nav('users')" data-role="admin">🔑 Utilisateurs</div>
+    </nav>
+
+    <!-- 4. MAIN CONTENT -->
+    <main>
+
+        <!-- DASHBOARD (Vue Globale) -->
+        <section id="dashboard" class="active">
+            <h2>Vue d'ensemble</h2>
+            <div class="grid-cards">
+                <div class="card"><h3>Chiffre d'Affaires (Mois)</h3><div class="val" id="kpi-revenue">0 €</div></div>
+                <div class="card"><h3>Bénéfice Net</h3><div class="val" id="kpi-profit">0 €</div></div>
+                <div class="card"><h3>Clients Actifs</h3><div class="val" id="kpi-customers">0</div></div>
+                <div class="card"><h3>Alertes Stock</h3><div class="val" style="color:var(--danger)" id="kpi-stock">0</div></div>
+            </div>
+        </section>
+
+        <!-- POS (Caisse) -->
+        <section id="pos">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                <h2>Point de Vente</h2>
+                <select id="pos-customer-select" style="width:200px; margin:0;">
+                    <option value="">Client de passage</option>
+                </select>
+            </div>
+            <div class="pos-layout">
+                <div class="pos-products" id="pos-grid"></div>
+                <div class="pos-cart">
+                    <div style="flex:1; overflow-y:auto;" id="pos-cart-items"></div>
+                    <div style="border-top:2px solid #eee; padding-top:10px;">
+                        <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:1.2rem; margin-bottom:10px;">
+                            <span>Total:</span><span id="pos-total">0.00 €</span>
+                        </div>
+                        <button class="btn btn-success" style="width:100%" onclick="checkout()">ENCAISSER</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PRODUITS (Stock) -->
+        <section id="products">
+            <h2>Gestion Produits</h2>
+            <div style="background:white; padding:15px; border-radius:8px; margin-bottom:20px; display:grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap:10px; align-items:end;">
+                <div><label>Nom</label><input id="prod-name" type="text"></div>
+                <div><label>Prix Vente</label><input id="prod-price" type="number"></div>
+                <div><label>Coût Achat</label><input id="prod-cost" type="number"></div>
+                <div><label>Stock</label><input id="prod-stock" type="number"></div>
+                <button class="btn btn-primary" onclick="saveProduct()">Ajouter</button>
+            </div>
+            <table>
+                <thead><tr><th>Nom</th><th>P. Vente</th><th>P. Achat</th><th>Marge</th><th>Stock</th><th>Action</th></tr></thead>
+                <tbody id="table-products"></tbody>
+            </table>
+        </section>
+
+        <!-- CLIENTS (CRM) -->
+        <section id="customers">
+            <h2>CRM Clients</h2>
+            <div style="background:white; padding:15px; margin-bottom:20px;">
+                <input id="cust-name" placeholder="Nom du client" style="width:30%; display:inline-block">
+                <input id="cust-email" placeholder="Email / Tel" style="width:30%; display:inline-block">
+                <button class="btn btn-primary" onclick="saveCustomer()">Créer Client</button>
+            </div>
+            <table>
+                <thead><tr><th>Nom</th><th>Contact</th><th>Points Fidélité</th><th>Total Dépensé</th></tr></thead>
+                <tbody id="table-customers"></tbody>
+            </table>
+        </section>
+
+        <!-- FOURNISSEURS & ACHATS -->
+        <section id="suppliers">
+            <h2>Fournisseurs & Réappros</h2>
+            <div style="display:flex; gap:20px;">
+                <div style="flex:1">
+                    <h3>Liste Fournisseurs</h3>
+                    <div style="margin-bottom:10px;">
+                        <input id="sup-name" placeholder="Nom Fournisseur" style="width:60%; display:inline-block">
+                        <button class="btn btn-primary" onclick="saveSupplier()">Ajouter</button>
+                    </div>
+                    <ul id="list-suppliers" style="list-style:none; background:white; padding:10px; border-radius:6px;"></ul>
+                </div>
+                <div style="flex:2">
+                    <h3>Bon de Commande (Entrée Stock)</h3>
+                    <div style="background:white; padding:15px; border-radius:8px;">
+                        <select id="buy-supplier"><option>Choisir Fournisseur...</option></select>
+                        <select id="buy-product"><option>Choisir Produit...</option></select>
+                        <input id="buy-qty" type="number" placeholder="Quantité" style="width:100px; display:inline-block">
+                        <button class="btn btn-success" onclick="processPurchase()">Valider Réception</button>
+                        <p style="font-size:0.8rem; color:#666; margin-top:5px;">Note: Augmente le stock immédiatement.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- DEPENSES -->
+        <section id="expenses">
+            <h2>Gestion des Charges</h2>
+            <div style="background:white; padding:15px; display:grid; grid-template-columns: 1fr 1fr 1fr auto; gap:10px;">
+                <input id="exp-desc" placeholder="Description (ex: Loyer, Pub)">
+                <select id="exp-cat"><option value="fixe">Charge Fixe</option><option value="variable">Charge Variable</option></select>
+                <input id="exp-amount" type="number" placeholder="Montant €">
+                <button class="btn btn-danger" onclick="saveExpense()">Ajouter</button>
+            </div>
+            <table>
+                <thead><tr><th>Date</th><th>Description</th><th>Type</th><th>Montant</th></tr></thead>
+                <tbody id="table-expenses"></tbody>
+            </table>
+        </section>
+
+        <!-- ANALYTICS -->
+        <section id="analytics">
+            <h2>Rapports & Intelligence (BI)</h2>
+            <div class="grid-cards">
+                <div class="card">
+                    <h3>Ventes 7 derniers jours</h3>
+                    <div id="chart-week" class="bar-chart"></div>
+                </div>
+                <div class="card">
+                    <h3>Top Produits (Volume)</h3>
+                    <ul id="list-top-products" style="padding-left:20px; margin-top:10px;"></ul>
+                </div>
+            </div>
+        </section>
+        
+        <!-- USERS -->
+        <section id="users">
+            <h2>Utilisateurs</h2>
+            <p>Gestion simplifiée des comptes employés.</p>
+            <!-- Formulaire simplifié pour l'exemple -->
+            <input type="text" placeholder="Fonctionnalité complète à implémenter selon besoins..." disabled>
+        </section>
+
+    </main>
+
+    <script>
+        // --- 1. CONFIGURATION BDD ---
+        const DB_NAME = 'ERP_Pro_V1';
+        const DB_VER = 2; // Version bumpée pour nouveaux stores
+        let db;
+        let currentUser = null;
+        let cart = [];
+
+        // Stores : products, sales, customers, suppliers, expenses, users
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, DB_VER);
+                req.onupgradeneeded = (e) => {
+                    db = e.target.result;
+                    ['products', 'sales', 'customers', 'suppliers', 'expenses', 'users'].forEach(store => {
+                        if (!db.objectStoreNames.contains(store)) {
+                            db.createObjectStore(store, { keyPath: 'id', autoIncrement: true });
+                        }
+                    });
+                };
+                req.onsuccess = (e) => { db = e.target.result; resolve(); };
+                req.onerror = (e) => reject(e);
+            });
+        }
+
+        // --- Helpers CRUD ---
+        const tx = (stores, mode) => db.transaction(stores, mode);
+        const getAll = (store) => new Promise(r => tx(store, 'readonly').objectStore(store).getAll().onsuccess = e => r(e.target.result));
+        const add = (store, data) => new Promise(r => tx(store, 'readwrite').objectStore(store).add(data).onsuccess = e => r(e.target.result));
+        const put = (store, data) => new Promise(r => tx(store, 'readwrite').objectStore(store).put(data).onsuccess = e => r(e.target.result));
+        const del = (store, id) => new Promise(r => tx(store, 'readwrite').objectStore(store).delete(id).onsuccess = r);
+
+        // --- 2. AUTHENTIFICATION & ROLES ---
+        function login() {
+            const role = document.getElementById('login-role').value;
+            const user = document.getElementById('login-user').value;
+            const pass = document.getElementById('login-pass').value;
+
+            // Auth simplifiée pour démo
+            if (pass === 'admin') {
+                currentUser = { name: user, role: role };
+                document.getElementById('login-overlay').style.display = 'none';
+                document.getElementById('display-username').textContent = user;
+                document.getElementById('display-role').textContent = role.toUpperCase();
+                
+                applyPermissions();
+                nav('dashboard'); // Redirige vers dashboard
+            } else {
+                alert("Mot de passe incorrect (utilisez 'admin')");
+            }
+        }
+
+        function logout() {
+            location.reload();
+        }
+
+        function applyPermissions() {
+            const role = currentUser.role;
+            document.querySelectorAll('.nav-item').forEach(el => {
+                const allowed = el.dataset.role.split(',');
+                if (allowed.includes('all') || allowed.includes(role)) {
+                    el.style.display = 'flex';
+                } else {
+                    el.style.display = 'none';
+                }
+            });
+        }
+
+        // --- 3. NAVIGATION ---
+        function nav(viewId) {
+            document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            
+            document.getElementById(viewId).classList.add('active');
+            // Trouver le bouton nav correspondant
+            const navBtn = document.querySelector(`.nav-item[onclick="nav('${viewId}')"]`);
+            if(navBtn) navBtn.classList.add('active');
+            
+            // Fermer menu mobile
+            document.getElementById('sidebar').classList.remove('open');
+            document.querySelector('.overlay').classList.remove('active');
+
+            loadViewData(viewId);
+        }
+
+        function toggleMenu() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.querySelector('.overlay').classList.toggle('active');
+        }
+
+        async function loadViewData(view) {
+            if(view === 'dashboard') updateDashboard();
+            if(view === 'products') loadProducts();
+            if(view === 'pos') setupPOS();
+            if(view === 'customers') loadCustomers();
+            if(view === 'suppliers') loadSuppliers();
+            if(view === 'expenses') loadExpenses();
+            if(view === 'analytics') renderAnalytics();
+        }
+
+        // --- 4. GESTION PRODUITS (Avec Prix Achat pour Marge) ---
+        async function loadProducts() {
+            const prods = await getAll('products');
+            const html = prods.map(p => `
+                <tr>
+                    <td>${p.name}</td>
+                    <td>${p.price} €</td>
+                    <td>${p.cost || 0} €</td>
+                    <td>${(p.price - (p.cost||0)).toFixed(2)} €</td>
+                    <td>${p.stock}</td>
+                    <td><button class="btn btn-danger" onclick="del('products', ${p.id}).then(loadProducts)">X</button></td>
+                </tr>
+            `).join('');
+            document.getElementById('table-products').innerHTML = html;
+        }
+
+        async function saveProduct() {
+            const p = {
+                name: document.getElementById('prod-name').value,
+                price: parseFloat(document.getElementById('prod-price').value),
+                cost: parseFloat(document.getElementById('prod-cost').value),
+                stock: parseInt(document.getElementById('prod-stock').value)
+            };
+            if(p.name) { await add('products', p); loadProducts(); }
+        }
+
+        // --- 5. CRM (Clients) ---
+        async function loadCustomers() {
+            const custs = await getAll('customers');
+            document.getElementById('table-customers').innerHTML = custs.map(c => `
+                <tr><td>${c.name}</td><td>${c.email}</td><td>${c.points || 0} pts</td><td>${(c.totalSpent||0).toFixed(2)} €</td></tr>
+            `).join('');
+            
+            // Update Select in POS
+            const select = document.getElementById('pos-customer-select');
+            select.innerHTML = '<option value="">Client de passage</option>' + 
+                custs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        }
+
+        async function saveCustomer() {
+            const c = {
+                name: document.getElementById('cust-name').value,
+                email: document.getElementById('cust-email').value,
+                points: 0, totalSpent: 0
+            };
+            if(c.name) { await add('customers', c); loadCustomers(); }
+        }
+
+        // --- 6. POS & VENTE (Liaison CRM + Stock) ---
+        async function setupPOS() {
+            const prods = await getAll('products');
+            loadCustomers(); // Pour le dropdown
+            document.getElementById('pos-grid').innerHTML = prods.map(p => `
+                <div class="prod-card ${p.stock<=0?'disabled':''}" onclick="addToCart(${p.id}, '${p.name}', ${p.price}, ${p.cost}, ${p.stock})">
+                    <strong>${p.name}</strong><br>
+                    <span style="color:var(--primary)">${p.price} €</span><br>
+                    <small>Stock: ${p.stock}</small>
+                </div>
+            `).join('');
+        }
+
+        function addToCart(id, name, price, cost, maxStock) {
+            const existing = cart.find(i => i.id === id);
+            if(existing) {
+                if(existing.qty < maxStock) existing.qty++;
+            } else {
+                cart.push({id, name, price, cost: cost||0, qty:1});
+            }
+            renderCart();
+        }
+
+        function renderCart() {
+            let total = 0;
+            document.getElementById('pos-cart-items').innerHTML = cart.map((i, idx) => {
+                total += i.price * i.qty;
+                return `<div style="display:flex; justify-content:space-between; padding:5px; border-bottom:1px dashed #eee">
+                    <span>${i.name} x${i.qty}</span>
+                    <span>${(i.price*i.qty).toFixed(2)}</span>
+                </div>`;
+            }).join('');
+            document.getElementById('pos-total').textContent = total.toFixed(2) + " €";
+        }
+
+        async function checkout() {
+            if(cart.length === 0) return alert("Panier vide");
+            
+            const customerId = document.getElementById('pos-customer-select').value;
+            const total = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+            
+            // Transaction
+            const t = tx(['sales', 'products', 'customers'], 'readwrite');
+            
+            // 1. Save Sale
+            t.objectStore('sales').add({
+                date: new Date(),
+                items: cart,
+                total: total,
+                customerId: customerId ? parseInt(customerId) : null
+            });
+
+            // 2. Update Stock
+            const pStore = t.objectStore('products');
+            cart.forEach(item => {
+                pStore.get(item.id).onsuccess = (e) => {
+                    const prod = e.target.result;
+                    prod.stock -= item.qty;
+                    pStore.put(prod);
+                };
+            });
+
+            // 3. Update Customer (Loyalty)
+            if(customerId) {
+                const cStore = t.objectStore('customers');
+                cStore.get(parseInt(customerId)).onsuccess = (e) => {
+                    const cust = e.target.result;
+                    cust.totalSpent = (cust.totalSpent || 0) + total;
+                    cust.points = (cust.points || 0) + Math.floor(total / 10); // 1 pt tous les 10€
+                    cStore.put(cust);
+                };
+            }
+
+            t.oncomplete = () => {
+                alert("Vente validée !");
+                cart = [];
+                renderCart();
+                setupPOS();
+            };
+        }
+
+        // --- 7. FOURNISSEURS & ACHATS ---
+        async function loadSuppliers() {
+            const sups = await getAll('suppliers');
+            const prods = await getAll('products');
+            
+            document.getElementById('list-suppliers').innerHTML = sups.map(s => `<li>🏢 ${s.name}</li>`).join('');
+            
+            // Fill Selects
+            const sSelect = document.getElementById('buy-supplier');
+            sSelect.innerHTML = sups.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            
+            const pSelect = document.getElementById('buy-product');
+            pSelect.innerHTML = prods.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        }
+
+        async function saveSupplier() {
+            const name = document.getElementById('sup-name').value;
+            if(name) { await add('suppliers', {name}); loadSuppliers(); }
+        }
+
+        async function processPurchase() {
+            const prodId = parseInt(document.getElementById('buy-product').value);
+            const qty = parseInt(document.getElementById('buy-qty').value);
+            
+            if(prodId && qty) {
+                const p = await new Promise(r => {
+                    const req = tx('products', 'readwrite').objectStore('products');
+                    req.get(prodId).onsuccess = e => {
+                        let prod = e.target.result;
+                        prod.stock += qty;
+                        req.put(prod).onsuccess = () => r(true);
+                    };
+                });
+                if(p) { alert("Stock mis à jour !"); loadSuppliers(); }
+            }
+        }
+
+        // --- 8. CHARGES (Dépenses) ---
+        async function loadExpenses() {
+            const exps = await getAll('expenses');
+            document.getElementById('table-expenses').innerHTML = exps.map(e => `
+                <tr><td>${e.date.toLocaleDateString()}</td><td>${e.desc}</td><td>${e.type}</td><td>-${e.amount} €</td></tr>
+            `).join('');
+        }
+
+        async function saveExpense() {
+            const e = {
+                date: new Date(),
+                desc: document.getElementById('exp-desc').value,
+                type: document.getElementById('exp-cat').value,
+                amount: parseFloat(document.getElementById('exp-amount').value)
+            };
+            if(e.amount) { await add('expenses', e); loadExpenses(); }
+        }
+
+        // --- 9. DASHBOARD & BI (Calculs Financiers) ---
+        async function updateDashboard() {
+            const sales = await getAll('sales');
+            const exps = await getAll('expenses');
+            const prods = await getAll('products');
+            const custs = await getAll('customers');
+
+            // 1. Chiffre d'Affaires
+            const revenue = sales.reduce((acc, s) => acc + s.total, 0);
+            
+            // 2. Coût des marchandises vendues (COGS)
+            let cogs = 0;
+            sales.forEach(s => {
+                s.items.forEach(i => { cogs += (i.cost * i.qty); });
+            });
+
+            // 3. Total Charges
+            const totalExpenses = exps.reduce((acc, e) => acc + e.amount, 0);
+
+            // 4. Bénéfice Net = CA - COGS - Charges
+            const netProfit = revenue - cogs - totalExpenses;
+
+            document.getElementById('kpi-revenue').textContent = revenue.toFixed(2) + " €";
+            document.getElementById('kpi-profit').textContent = netProfit.toFixed(2) + " €";
+            document.getElementById('kpi-customers').textContent = custs.length;
+            document.getElementById('kpi-stock').textContent = prods.filter(p => p.stock < 5).length;
+        }
+
+        async function renderAnalytics() {
+            const sales = await getAll('sales');
+            
+            // Graphique Barres (Derniers 7 jours)
+            const days = {};
+            const today = new Date();
+            for(let i=6; i>=0; i--) {
+                const d = new Date(today);
+                d.setDate(today.getDate() - i);
+                days[d.toLocaleDateString()] = 0;
+            }
+
+            sales.forEach(s => {
+                const dStr = s.date.toLocaleDateString();
+                if(days[dStr] !== undefined) days[dStr] += s.total;
+            });
+
+            const maxVal = Math.max(...Object.values(days), 1); // Avoid div by 0
+            const chartHtml = Object.entries(days).map(([date, val]) => {
+                const height = (val / maxVal) * 100;
+                return `<div class="bar" style="height:${height}%" title="${val}€"><span>${date.slice(0,5)}</span></div>`;
+            }).join('');
+            document.getElementById('chart-week').innerHTML = chartHtml;
+
+            // Top Produits
+            const prodMap = {};
+            sales.forEach(s => s.items.forEach(i => {
+                prodMap[i.name] = (prodMap[i.name] || 0) + i.qty;
+            }));
+            const sortedProds = Object.entries(prodMap).sort((a,b) => b[1] - a[1]).slice(0, 5);
+            
+            document.getElementById('list-top-products').innerHTML = sortedProds.map(([name, qty]) => 
+                `<li><strong>${name}</strong>: ${qty} ventes</li>`
+            ).join('');
+        }
+
+        // --- INIT ---
+        window.onload = async () => {
+            try {
+                await initDB();
+                console.log("DB Ready");
+            } catch(e) { console.error(e); alert("Erreur DB"); }
+        };
+
+    </script>
+</body>
+</html>
